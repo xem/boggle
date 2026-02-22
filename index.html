@@ -37,22 +37,28 @@
 <script>
   
 checkboggle = (word, grid) => {
-  if(word.length < 3) return false;
+  //console.log("check", word, grid);
+  var tmp;
+  if(word.length < 3) { console.log(false); return false; }
   for(var i = 0; i < 16; i++){
     if(grid[i] == word[0]){
       tmp = grid.slice(); // copy grid
       tmp[i] = "?"; // remove current letter
       if(subcheckboggle(word.slice(1), i, tmp)){
+        //console.log(false);
         return true
       }
     }
   }
+  console.log(true);
   return false;
 }
 
 subcheckboggle = (word, index, grid) => {
+  var tmp;
   if(word.length == 0) return true;
   var link = bogglelinks[index];
+  //console.log("subcheck", word, index, grid, link);
   for(var i = 0; i < link.length; i++){
     if(link[i][1] == word[0] && grid[link[i][0]] != "?"){
       tmp = grid.slice(); // copy grid
@@ -118,7 +124,7 @@ bogglego.onclick = () => {
 
 // solver
 boggleok.onclick = () => {
-  var grid = boggleinput.value;
+  var grid = boggleinput.value.split('');
     
   // words of the day
   bogglewords = [];
