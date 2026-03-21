@@ -14,19 +14,18 @@
 
 <div id=pageboard class=hidden>
   <div class=x>×</div>
-  <h1>Boggle board</h1>
-  <br>
+  <h1>Boggle</h1>
+  <h2>Une grille différente est générée toutes les 20 secondes.<br>Appuyez en même temps sur GO pour avoir la même grille.</h2>
   <center>
   <p><button id=bogglego>GO</button>
   </center>
-  <br>
   <div id=boggleboard></div>
   <div id=boggleboardsolution></div>
 </div>
 
 <div id=pagesolver class=hidden>
   <div class=x>×</div>
-  <h1>Boggle solver</h1>
+  <h1>Boggle solveur</h1>
   <center>
   <p><textarea id=boggleinput maxlength=16></textarea>
   <p><button id=boggleok>OK</button>
@@ -75,13 +74,18 @@ subcheckboggle = (word, index, grid) => {
 words = [];
 lang = (dico, langId) => {
   words = dico;
-  pagemenu.innerHTML = `<h1>Boggle</h1><div id=menu><p><button id=boardbutton>BOARD</button> <button id=solverbutton>SOLVER</button>`;
+  if(langId == 0){
+    pagemenu.innerHTML = `<h1>Boggle</h1><div id=menu><p><button id=boardbutton>PLAY</button> <button id=solverbutton>SOLVER</button>`;
+  }
+  else {
+    pagemenu.innerHTML = `<h1>Boggle</h1><div id=menu><p><button id=boardbutton>JOUER</button> <button id=solverbutton>SOLVEUR</button>`;
+  }
   boardbutton.onclick = () => { game(0); }
   solverbutton.onclick = () => { game(1); }
 }
 
-en.onclick = () => lang(EN, 0);
-fr.onclick = () => lang(FR, 1);
+en.onclick = () => { keepScreenAwake(); lang(EN, 0); }
+fr.onclick = () => { keepScreenAwake(); lang(FR, 1); }
 
 
 // Choose game
@@ -103,7 +107,7 @@ game = game => {
 bogglego.onclick = () => {
 
   // Minutes since 01-01-1970 (UTC)
-  minutes = Math.floor(Date.now() / (1000 * 60));
+  minutes = Math.floor(Date.now() / (1000 * 60 / 3));
 
   //console.log(minutes);
 
@@ -117,7 +121,7 @@ bogglego.onclick = () => {
     boggleletters = boggleletters.replace(boggletodayletters[boggletodayletters.length-1],'');
   }
   
-  boggleboard.innerHTML =  boggletodayletters.join(" ").replace(/(. . . .)/g,"$1<br>");
+  boggleboard.innerHTML =  boggletodayletters.join(" ").replace(/(. . . .) ?/g,"$1<br>").replaceAll(" " , "&nbsp;");
 }
 
 
@@ -229,6 +233,17 @@ onclick = e => {
     pagesolver.classList.add("hidden");
   }
 }
+
+let wakeLock = null;
+
+async function keepScreenAwake() {
+  try {
+    wakeLock = await navigator.wakeLock.request("screen");
+    console.log("Écran maintenu allumé !");
+  } catch (err) {
+    console.error(`${err.name}: ${err.message}`);
+  }
+}
 </script>
 <style>
 
@@ -262,7 +277,7 @@ input { padding: 10px; border: 2px solid; background: #fff; font-size: 20px; fon
 #boggleresult { font-size: 25px; font-weight: bold; text-align: center; }
 #boggletotal { text-align: center; }
 #motigmaresult p { width: 150px; display: inline-block; }
-#boggleboard { font-size: 50px; font-weight: bold; text-align: center; font-family: "Fira Mono", monospace; letter-spacing: 0px; margin: 20px 0; }
+#boggleboard { font-size: 80px; font-weight: bold; text-align: center; font-family: "Fira Mono", monospace; letter-spacing: 0px; margin: 20px 0; }
 #maxiwordboard { font-size: 30px; font-weight: bold; text-align: center; font-family: "Fira Mono", monospace; letter-spacing: 0px; margin: 20px 0; }
 .maxiwordinputs { font-size: 20px; font-weight: bold; margin: 20px 0; columns: 2; vertical-align: top; }
 .maxiwordinputs input { padding: 5px; width: 160px; }
