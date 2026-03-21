@@ -18,9 +18,13 @@
   <h2>Une grille différente est générée toutes les 20 secondes.<br>Appuyez en même temps sur GO pour avoir la même grille.</h2>
   <center>
   <p><button id=bogglego>GO</button>
-  </center>
   <div id=boggleboard></div>
+  <br>
+  <button id=showsol class=hidden>solution</button>
+  <br>
+  <br>
   <div id=boggleboardsolution></div>
+  </center>
 </div>
 
 <div id=pagesolver class=hidden>
@@ -38,18 +42,17 @@
 checkboggle = (word, grid) => {
   //console.log("check", word, grid);
   var tmp;
-  if(word.length < 3) { console.log(false); return false; }
+  if(word.length < 3) { return false; }
   for(var i = 0; i < 16; i++){
     if(grid[i] == word[0]){
       tmp = grid.slice(); // copy grid
       tmp[i] = "?"; // remove current letter
       if(subcheckboggle(word.slice(1), i, tmp)){
-        //console.log(false);
         return true
       }
     }
   }
-  console.log(true);
+  //console.log(true);
   return false;
 }
 
@@ -106,6 +109,8 @@ game = game => {
 // board
 bogglego.onclick = () => {
 
+  showsol.classList.remove("hidden");
+
   // Minutes since 01-01-1970 (UTC)
   minutes = Math.floor(Date.now() / (1000 * 60 / 3));
 
@@ -117,11 +122,13 @@ bogglego.onclick = () => {
   // letters of the day
   boggletodayletters = [];
   for(i = 0; i < 16; i++){
-    boggletodayletters.push(boggleletters[(minutes * i) % boggleletters.length]);
+    boggletodayletters.push(boggleletters[(minutes * 99 * i) % boggleletters.length]);
     boggleletters = boggleletters.replace(boggletodayletters[boggletodayletters.length-1],'');
   }
   
   boggleboard.innerHTML =  boggletodayletters.join(" ").replace(/(. . . .) ?/g,"$1<br>").replaceAll(" " , "&nbsp;");
+  
+  boggleboardsolution.innerHTML = "";
 }
 
 
@@ -189,36 +196,6 @@ boggleok.onclick = () => {
 
 
 
-
-/*
-// Boggle
-  
-// input
-boggleinput.onkeyup = key => {
-  if(key.key == "Enter"){
-    boggleok.click();
-  }
-}
-
-// OK
-bogglewordsfound = [];
-boggleok.onclick = () => {
-  currentword = boggleinput.value;
-  if(bogglewords.includes(currentword) && !bogglewordsfound.includes(currentword)){
-    
-    // score
-    boggleresult.innerHTML += currentword + "&nbsp;&nbsp;";
-    bogglewordsfound.push(currentword);
-    bogglescore.innerHTML = bogglewordsfound.length;
-  }
-  boggleinput.value = "";
-  if(bogglewordsfound.length == bogglewords.length){
-    boggleinput.value = "Congrats!";
-    boggleinput.disabled = true;
-  }
-}
-*/
-
 // Inputs in uppercase / trimmed
 oninput = onkeyup = (e) => {
   e.srcElement.value = e.srcElement.value.toUpperCase().trim();
@@ -244,6 +221,69 @@ async function keepScreenAwake() {
     console.error(`${err.name}: ${err.message}`);
   }
 }
+
+showsol.onclick = () => {
+
+  grid = boggletodayletters;
+  
+  // words of the day
+  bogglewords = [];
+  bogglelinks = [];
+  
+  for(i = 0; i < 16; i++){
+    bogglelinks[i] = [];
+    
+    // top left
+    if((i / 4) >= 1 && (i % 4) >= 1){
+      bogglelinks[i].push([i-5, grid[i-5]]);
+    }
+    
+    // top
+    if((i / 4) >= 1){
+      bogglelinks[i].push([i-4, grid[i-4]]);
+    }
+    
+    // top right
+    if((i / 4) >= 1 && (i % 4) < 3){
+      bogglelinks[i].push([i-3, grid[i-3]]);
+    }
+    
+    // left
+    if((i % 4) >= 1){
+      bogglelinks[i].push([i-1, grid[i-1]]);
+    }
+    
+    // right
+    if((i % 4) < 3){
+      bogglelinks[i].push([i+1, grid[i+1]]);
+    }
+    
+    // bottom left
+    if((i / 4) < 3 && (i % 4) >= 1){
+      bogglelinks[i].push([i+3, grid[i+3]]);
+    }
+    
+    // bottom
+    if((i / 4) < 3){
+      bogglelinks[i].push([i+4, grid[i+4]]);
+    }
+    
+    // bottom right
+    if((i / 4) < 3 && (i % 4) < 3){
+      bogglelinks[i].push([i+5, grid[i+5]]);
+    }
+  }
+  
+  for(i = 0; i < words.length; i++){
+    if(words[i] && checkboggle(words[i], grid)){
+      bogglewords.push(words[i]);
+    }
+  }
+  
+  boggleboardsolution.innerHTML = bogglewords.join("  ");
+}
+
+
 </script>
 <style>
 
@@ -291,4 +331,5 @@ p { margin: 10px 0 }
 #pagemenu a { text-decoration: none; text-align: center; display: block; width: 100%; position: absolute; bottom: 10px; left: 0; font-size: 24px; }
 #boggleinput { width: 155px; height: 175px; font-size: 50px; line-height: 40px; font-weight: bold; font-family: "Fira Mono", monospace; letter-spacing: 2px; resize: none; border: 2px solid; display: block; margin: 20px auto; }
 #bogglesolution { font-size: 20px; font-weight: bold }
+button { cursor: pointer }
 </style>
