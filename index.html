@@ -13,281 +13,347 @@
 </div>
 
 <div id=pageboard class=hidden>
+  <button id=bogglego>GO</button>
   <div class=x>×</div>
   <h1>Boggle</h1>
-  <h2>Une grille différente est générée toutes les 20 secondes.<br>Appuyez en même temps sur GO pour avoir la même grille.</h2>
   <center>
-  <p><button id=bogglego>GO</button>
-  <div id=boggleboard></div>
-  <br>
-  <button id=showsol class=hidden>solution</button>
-  <br>
-  <br>
-  <div id=boggleboardsolution></div>
+    <div id=boggletimer class=mono></div>
+    <br>
+    <canvas id=bogglecanvas width=320 height=320 class=hidden></canvas>
+    <div id=bogglefound></div>
+    <br>
+    <p><button id=bogglesolbtn class=hidden>SOLUTIONS</button></p>
   </center>
+  <div id=boggleboardsolution></div>
 </div>
 
 <div id=pagesolver class=hidden>
   <div class=x>×</div>
-  <h1>Boggle solveur</h1>
+  <h1>Boggle solver</h1>
   <center>
-  <p><textarea id=boggleinput maxlength=16></textarea>
-  <p><button id=boggleok>OK</button>
+    <p><textarea id=boggleinput maxlength=16></textarea></p>
+    <p><button id=boggleok>OK</button></p>
   </center>
   <div id=bogglesolution></div>
 </div>
 
 <script>
-  
+// --- Préchargement de la police grasse pour le canvas ---
+const FONT_SPEC = '700 50px "Fira Mono"';
+if(document.fonts){
+  document.fonts.load(FONT_SPEC).then(() => {
+    if(boggletodayletters.length) drawBoard();
+  });
+}
+
+// --- Utilitaires Boggle ---
 checkboggle = (word, grid) => {
-  //console.log("check", word, grid);
-  var tmp;
-  if(word.length < 3) { return false; }
+  if(word.length < 3) return false;
   for(var i = 0; i < 16; i++){
     if(grid[i] == word[0]){
-      tmp = grid.slice(); // copy grid
-      tmp[i] = "?"; // remove current letter
-      if(subcheckboggle(word.slice(1), i, tmp)){
-        return true
-      }
+      var tmp = grid.slice();
+      tmp[i] = "?";
+      if(subcheckboggle(word.slice(1), i, tmp)) return true;
     }
   }
-  //console.log(true);
   return false;
 }
 
 subcheckboggle = (word, index, grid) => {
-  var tmp;
   if(word.length == 0) return true;
   var link = bogglelinks[index];
-  //console.log("subcheck", word, index, grid, link);
   for(var i = 0; i < link.length; i++){
     if(link[i][1] == word[0] && grid[link[i][0]] != "?"){
-      tmp = grid.slice(); // copy grid
-      tmp[link[i][0]] = "?"; // remove current letter
-      if(subcheckboggle(word.slice(1), link[i][0], tmp)){
-        return true
-      }
+      var tmp = grid.slice();
+      tmp[link[i][0]] = "?";
+      if(subcheckboggle(word.slice(1), link[i][0], tmp)) return true;
     }
   }
   return false;
 }
 
-// Choose language / init games
+solveGrid = grid => {
+  var found = [];
+  bogglelinks = [];
+  for(var i = 0; i < 16; i++){
+    bogglelinks[i] = [];
+    if((i / 4) >= 1 && (i % 4) >= 1) bogglelinks[i].push([i-5, grid[i-5]]);
+    if((i / 4) >= 1)                 bogglelinks[i].push([i-4, grid[i-4]]);
+    if((i / 4) >= 1 && (i % 4) < 3)  bogglelinks[i].push([i-3, grid[i-3]]);
+    if((i % 4) >= 1)                 bogglelinks[i].push([i-1, grid[i-1]]);
+    if((i % 4) < 3)                  bogglelinks[i].push([i+1, grid[i+1]]);
+    if((i / 4) < 3 && (i % 4) >= 1)  bogglelinks[i].push([i+3, grid[i+3]]);
+    if((i / 4) < 3)                  bogglelinks[i].push([i+4, grid[i+4]]);
+    if((i / 4) < 3 && (i % 4) < 3)   bogglelinks[i].push([i+5, grid[i+5]]);
+  }
+  for(var i = 0; i < words.length; i++){
+    if(words[i] && checkboggle(words[i], grid)){
+      found.push(words[i]);
+    }
+  }
+  return found;
+}
+
+getPoints = word => {
+  var l = word.length;
+  if(l <= 4) return 1;
+  if(l == 5) return 2;
+  if(l == 6) return 3;
+  if(l == 7) return 5;
+  return 11;
+}
+
+// --- Choix de la langue ---
 words = [];
+wordsSet = new Set();
 lang = (dico, langId) => {
   words = dico;
-  if(langId == 0){
-    pagemenu.innerHTML = `<h1>Boggle</h1><div id=menu><p><button id=boardbutton>PLAY</button> <button id=solverbutton>SOLVER</button>`;
-  }
-  else {
-    pagemenu.innerHTML = `<h1>Boggle</h1><div id=menu><p><button id=boardbutton>JOUER</button> <button id=solverbutton>SOLVEUR</button>`;
-  }
-  boardbutton.onclick = () => { game(0); }
-  solverbutton.onclick = () => { game(1); }
+  wordsSet = new Set(dico);
+  const playLabel = langId ? "JOUER" : "BOARD";
+  const solverLabel = langId ? "SOLVEUR" : "SOLVER";
+  pagemenu.innerHTML = `<h1>Boggle</h1><div id=menu><p><button id=boardbutton>${playLabel}</button> <button id=solverbutton>${solverLabel}</button>`;
+  boardbutton.onclick = () => game(0);
+  solverbutton.onclick = () => game(1);
 }
 
-en.onclick = () => { keepScreenAwake(); lang(EN, 0); }
-fr.onclick = () => { keepScreenAwake(); lang(FR, 1); }
+en.onclick = () => lang(EN, 0);
+fr.onclick = () => lang(FR, 1);
 
-
-// Choose game
-game = game => {
+// --- Navigation ---
+game = g => {
   pagemenu.classList.add("hidden");
-  
-  // board
-  if(game == 0){
-    pageboard.classList.remove("hidden");
+  if(g == 0) pageboard.classList.remove("hidden");
+  if(g == 1) pagesolver.classList.remove("hidden");
+}
+
+// --- État de la partie & Canvas ---
+const ctx = bogglecanvas.getContext("2d");
+const GRID_SIZE = 320;
+const CELL = GRID_SIZE / 4;
+
+let boggletodayletters = [];
+let foundWords = []; // { word, pts, crossed }
+let currentPath = [];
+let pointerPos = null;
+let isDrawing = false;
+let timerInterval = null;
+let timeLeft = 120;
+
+// Gestion Retina / HiDPI
+const dpr = window.devicePixelRatio || 1;
+bogglecanvas.width = GRID_SIZE * dpr;
+bogglecanvas.height = GRID_SIZE * dpr;
+ctx.scale(dpr, dpr);
+
+drawBoard = () => {
+  ctx.clearRect(0, 0, GRID_SIZE, GRID_SIZE);
+
+  // 1. Trait bleu continu de 5px reliant les centres + suivi du doigt
+  if(currentPath.length >= 1 && (currentPath.length > 1 || (isDrawing && pointerPos))){
+    ctx.beginPath();
+    ctx.strokeStyle = "#1976d2";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    currentPath.forEach((idx, n) => {
+      const cx = (idx % 4) * CELL + CELL / 2;
+      const cy = Math.floor(idx / 4) * CELL + CELL / 2;
+      if(n === 0) ctx.moveTo(cx, cy);
+      else ctx.lineTo(cx, cy);
+    });
+    if(isDrawing && pointerPos){
+      ctx.lineTo(pointerPos.x, pointerPos.y);
+    }
+    ctx.stroke();
   }
-  
-  // solver
-  if(game == 1){
-    pagesolver.classList.remove("hidden");
+
+  // 2. Lettres de la grille (toujours en gras)
+  ctx.font = '700 50px "Fira Mono", monospace';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for(let i = 0; i < 16; i++){
+    const cx = (i % 4) * CELL + CELL / 2;
+    const cy = Math.floor(i / 4) * CELL + CELL / 2;
+    ctx.fillStyle = currentPath.includes(i) ? "#1976d2" : "#000";
+    ctx.fillText(boggletodayletters[i] || "", cx, cy + 2);
   }
 }
 
-// board
+getCanvasCoords = e => {
+  const rect = bogglecanvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - rect.left) * (GRID_SIZE / rect.width),
+    y: (e.clientY - rect.top) * (GRID_SIZE / rect.height)
+  };
+}
+
+getCellFromCoords = (x, y) => {
+  const col = Math.floor(x / CELL);
+  const row = Math.floor(y / CELL);
+  if(col < 0 || col > 3 || row < 0 || row > 3) return -1;
+
+  // Hitbox circulaire autour du centre pour faciliter les diagonales au doigt
+  const cx = col * CELL + CELL / 2;
+  const cy = row * CELL + CELL / 2;
+  if(Math.hypot(x - cx, y - cy) > CELL * 0.38) return -1;
+
+  return row * 4 + col;
+}
+
+isAdjacent = (a, b) => {
+  const r1 = Math.floor(a / 4), c1 = a % 4;
+  const r2 = Math.floor(b / 4), c2 = b % 4;
+  return Math.abs(r1 - r2) <= 1 && Math.abs(c1 - c2) <= 1;
+}
+
+bogglecanvas.onpointerdown = e => {
+  if(!boggletodayletters.length) return;
+  const pos = getCanvasCoords(e);
+  const idx = getCellFromCoords(pos.x, pos.y);
+  if(idx !== -1){
+    isDrawing = true;
+    currentPath = [idx];
+    pointerPos = pos;
+    bogglecanvas.setPointerCapture(e.pointerId);
+    drawBoard();
+  }
+}
+
+bogglecanvas.onpointermove = e => {
+  if(!isDrawing) return;
+  const pos = getCanvasCoords(e);
+  pointerPos = pos;
+  const idx = getCellFromCoords(pos.x, pos.y);
+
+  if(idx !== -1){
+    const last = currentPath[currentPath.length - 1];
+    if(idx !== last && !currentPath.includes(idx) && isAdjacent(last, idx)){
+      currentPath.push(idx);
+    }
+  }
+  drawBoard();
+}
+
+finishTrace = () => {
+  if(!isDrawing) return;
+  isDrawing = false;
+  pointerPos = null;
+
+  const word = currentPath.map(i => boggletodayletters[i]).join("");
+  currentPath = [];
+  drawBoard();
+
+  if(word.length >= 3 && wordsSet.has(word) && !foundWords.some(item => item.word === word)){
+    foundWords.push({ word, pts: getPoints(word), crossed: false });
+    renderFoundWords();
+  }
+}
+
+bogglecanvas.onpointerup = finishTrace;
+bogglecanvas.onpointercancel = finishTrace;
+
+renderFoundWords = () => {
+  if(!foundWords.length){
+    bogglefound.innerHTML = "";
+    return;
+  }
+  const totalScore = foundWords.reduce((sum, item) => sum + (item.crossed ? 0 : item.pts), 0);
+  const items = foundWords.map((item, i) =>
+    `<div class="found-word${item.crossed ? " crossed" : ""}" data-index="${i}"><b>${item.word}</b> <span class="pts">(${item.pts})</span></div>`
+  ).join("");
+  bogglefound.innerHTML = `<div id=bogglescore>Score : ${totalScore} pt${totalScore > 1 ? "s" : ""}</div><div id=bogglefoundlist>${items}</div>`;
+}
+
+// Toggle barré / débarré sur un mot trouvé
+bogglefound.onclick = e => {
+  const el = e.target.closest(".found-word");
+  if(!el) return;
+  const i = Number(el.dataset.index);
+  if(foundWords[i]){
+    foundWords[i].crossed = !foundWords[i].crossed;
+    renderFoundWords();
+  }
+}
+
+// --- Chrono de 2 minutes ---
+updateTimerDisplay = () => {
+  const m = Math.floor(timeLeft / 60);
+  const s = String(timeLeft % 60).padStart(2, "0");
+  boggletimer.textContent = `${m}:${s}`;
+  boggletimer.style.color = timeLeft === 0 ? "#c00" : "#037";
+}
+
+startTimer = () => {
+  clearInterval(timerInterval);
+  timeLeft = 120;
+  updateTimerDisplay();
+  timerInterval = setInterval(() => {
+    timeLeft--;
+    updateTimerDisplay();
+    if(timeLeft <= 0) clearInterval(timerInterval);
+  }, 1000);
+}
+
+// --- Bouton GO ---
 bogglego.onclick = () => {
+  const seed = Math.floor(Date.now() / (1000 * 20));
 
-  showsol.classList.remove("hidden");
-
-  // Minutes since 01-01-1970 (UTC)
-  minutes = Math.floor(Date.now() / (1000 * 60 / 3));
-
-  //console.log(minutes);
-
-  // all letters
-  boggleletters = "AAEEGNAOOTTWCIMOTUDISTTYEIOSSTDELRVYEHRTVWACHOPSHIMNUQEEINSUAFFKPSHLNNRZEEGHNWDEILRXELRTTYABBJOO";
-  
-  // letters of the day
+  let boggleletters = "AAEEGNAOOTTWCIMOTUDISTTYEIOSSTDELRVYEHRTVWACHOPSHIMNUQEEINSUAFFKPSHLNNRZEEGHNWDEILRXELRTTYABBJOO";
   boggletodayletters = [];
-  for(i = 0; i < 16; i++){
-    boggletodayletters.push(boggleletters[(minutes * 99 * i) % boggleletters.length]);
-    boggleletters = boggleletters.replace(boggletodayletters[boggletodayletters.length-1],'');
+  for(let i = 0; i < 16; i++){
+    boggletodayletters.push(boggleletters[(seed * i) % boggleletters.length]);
+    boggleletters = boggleletters.replace(boggletodayletters[boggletodayletters.length - 1], '');
   }
-  
-  boggleboard.innerHTML =  boggletodayletters.join(" ").replace(/(. . . .) ?/g,"$1<br>").replaceAll(" " , "&nbsp;");
-  
+
+  // Reset de la partie
+  foundWords = [];
+  currentPath = [];
+  pointerPos = null;
+  isDrawing = false;
+  bogglefound.innerHTML = "";
   boggleboardsolution.innerHTML = "";
+
+  bogglecanvas.classList.remove("hidden");
+  bogglesolbtn.classList.remove("hidden");
+  drawBoard();
+  if(document.fonts && !document.fonts.check(FONT_SPEC)){
+    document.fonts.load(FONT_SPEC).then(drawBoard);
+  }
+  startTimer();
 }
 
+// --- Bouton SOLUTIONS (mode Board) ---
+bogglesolbtn.onclick = () => {
+  const sols = solveGrid(boggletodayletters);
+  boggleboardsolution.innerHTML = sols.join("  ");
+}
 
-
-// solver
+// --- Mode Solver ---
 boggleok.onclick = () => {
-  var grid = boggleinput.value.split('');
-    
-  // words of the day
-  bogglewords = [];
-  bogglelinks = [];
-  
-  for(i = 0; i < 16; i++){
-    bogglelinks[i] = [];
-    
-    // top left
-    if((i / 4) >= 1 && (i % 4) >= 1){
-      bogglelinks[i].push([i-5, grid[i-5]]);
-    }
-    
-    // top
-    if((i / 4) >= 1){
-      bogglelinks[i].push([i-4, grid[i-4]]);
-    }
-    
-    // top right
-    if((i / 4) >= 1 && (i % 4) < 3){
-      bogglelinks[i].push([i-3, grid[i-3]]);
-    }
-    
-    // left
-    if((i % 4) >= 1){
-      bogglelinks[i].push([i-1, grid[i-1]]);
-    }
-    
-    // right
-    if((i % 4) < 3){
-      bogglelinks[i].push([i+1, grid[i+1]]);
-    }
-    
-    // bottom left
-    if((i / 4) < 3 && (i % 4) >= 1){
-      bogglelinks[i].push([i+3, grid[i+3]]);
-    }
-    
-    // bottom
-    if((i / 4) < 3){
-      bogglelinks[i].push([i+4, grid[i+4]]);
-    }
-    
-    // bottom right
-    if((i / 4) < 3 && (i % 4) < 3){
-      bogglelinks[i].push([i+5, grid[i+5]]);
-    }
-  }
-  
-  for(i = 0; i < words.length; i++){
-    if(words[i] && checkboggle(words[i], grid)){
-      bogglewords.push(words[i]);
-    }
-  }
-  
-  bogglesolution.innerHTML = bogglewords.join("  ");
+  const sols = solveGrid(boggleinput.value.split(""));
+  bogglesolution.innerHTML = sols.join("  ");
 }
 
-
-
-// Inputs in uppercase / trimmed
-oninput = onkeyup = (e) => {
-  e.srcElement.value = e.srcElement.value.toUpperCase().trim();
+// Inputs en majuscules
+oninput = onkeyup = e => {
+  if(e.target.value !== undefined){
+    e.target.value = e.target.value.toUpperCase().trim();
+  }
 }
 
-
-// Close game
+// Fermer le jeu
 onclick = e => {
   if(e.target.classList.contains("x")){
+    clearInterval(timerInterval);
     pagemenu.classList.remove("hidden");
     pageboard.classList.add("hidden");
     pagesolver.classList.add("hidden");
   }
 }
-
-let wakeLock = null;
-
-async function keepScreenAwake() {
-  try {
-    wakeLock = await navigator.wakeLock.request("screen");
-    console.log("Écran maintenu allumé !");
-  } catch (err) {
-    console.error(`${err.name}: ${err.message}`);
-  }
-}
-
-showsol.onclick = () => {
-
-  grid = boggletodayletters;
-  
-  // words of the day
-  bogglewords = [];
-  bogglelinks = [];
-  
-  for(i = 0; i < 16; i++){
-    bogglelinks[i] = [];
-    
-    // top left
-    if((i / 4) >= 1 && (i % 4) >= 1){
-      bogglelinks[i].push([i-5, grid[i-5]]);
-    }
-    
-    // top
-    if((i / 4) >= 1){
-      bogglelinks[i].push([i-4, grid[i-4]]);
-    }
-    
-    // top right
-    if((i / 4) >= 1 && (i % 4) < 3){
-      bogglelinks[i].push([i-3, grid[i-3]]);
-    }
-    
-    // left
-    if((i % 4) >= 1){
-      bogglelinks[i].push([i-1, grid[i-1]]);
-    }
-    
-    // right
-    if((i % 4) < 3){
-      bogglelinks[i].push([i+1, grid[i+1]]);
-    }
-    
-    // bottom left
-    if((i / 4) < 3 && (i % 4) >= 1){
-      bogglelinks[i].push([i+3, grid[i+3]]);
-    }
-    
-    // bottom
-    if((i / 4) < 3){
-      bogglelinks[i].push([i+4, grid[i+4]]);
-    }
-    
-    // bottom right
-    if((i / 4) < 3 && (i % 4) < 3){
-      bogglelinks[i].push([i+5, grid[i+5]]);
-    }
-  }
-  
-  for(i = 0; i < words.length; i++){
-    if(words[i] && checkboggle(words[i], grid)){
-      bogglewords.push(words[i]);
-    }
-  }
-  
-  boggleboardsolution.innerHTML = bogglewords.join("  ");
-}
-
-
 </script>
-<style>
 
-@import url('https://fonts.googleapis.com/css2?family=Fira+Mono:wght@400;500;700');
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Fira+Mono:wght@400;500;700&display=swap');
 .mono {
   font-family: "Fira Mono", monospace;
   font-weight: 400;
@@ -295,41 +361,94 @@ showsol.onclick = () => {
 }
 
 * {
-	margin: 0;
-	padding: 0;
-	border: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
 }
 html { min-height: 100vh; background: #fff; }
-body { width: 100%; max-width: 490px; margin: auto; background: linear-gradient(#def,#fff); padding: 20px; min-height: 100vh; font: 20px calibri, arial, sans-serif; position: relative; }
-h1 { text-align: center; font-size: 60px; line-height: 60px; color: #037; margin: 0; user-select: none; }
-h2 { text-align: center; font-size: 15px; color: #222; margin: 10px; user-select: none; }
-h3 { text-align: center; font-size: 34px; color: #222; margin: 10px; user-select: none; }
-button { padding: 10px; border: 2px solid; background: #eee; font-size: 20px; font-weight: bold; }
-input { padding: 10px; border: 2px solid; background: #fff; font-size: 20px; font-weight: bold; width: 200px; }
+body {
+  width: 100%;
+  max-width: 490px;
+  margin: auto;
+  background: linear-gradient(#def,#fff);
+  padding: 15px;
+  min-height: 100vh;
+  font: 20px calibri, arial, sans-serif;
+  position: relative;
+  overscroll-behavior: contain;
+}
+h1 {
+  text-align: center;
+  font-size: clamp(40px, 11vw, 56px);
+  line-height: 54px;
+  color: #037;
+  margin: 0 70px;
+  user-select: none;
+}
+button {
+  padding: 10px 16px;
+  border: 2px solid;
+  background: #eee;
+  font-size: 20px;
+  font-weight: bold;
+  cursor: pointer;
+  touch-action: manipulation;
+  border-radius: 6px;
+}
+#bogglego {
+  position: absolute;
+  top: 15px;
+  left: 15px;
+  padding: 8px 14px;
+  z-index: 2;
+}
 #menu button { width: 200px; display: block; margin: 20px auto 0; user-select: none; }
 #day { position: absolute; bottom: 0; right: 0; margin: 20px; font-size: 12px; }
-.x { position: absolute; top: 0; right: 0; margin: 0 20px; font-size: 50px; cursor: pointer; user-select: none; }
-#wordleresult { font-size: 30px; text-align: center }
-#motigmaresult { font-size: 25px; font-weight: bold; text-align: center; font-family: "Fira Mono", monospace; letter-spacing: 2px; }
-#spellingbeeresult { font-size: 25px; font-weight: bold; text-align: center; }
-#spellingbeetotal { text-align: center; }
-#boggleresult { font-size: 25px; font-weight: bold; text-align: center; }
-#boggletotal { text-align: center; }
-#motigmaresult p { width: 150px; display: inline-block; }
-#boggleboard { font-size: 80px; font-weight: bold; text-align: center; font-family: "Fira Mono", monospace; letter-spacing: 0px; margin: 20px 0; }
-#maxiwordboard { font-size: 30px; font-weight: bold; text-align: center; font-family: "Fira Mono", monospace; letter-spacing: 0px; margin: 20px 0; }
-.maxiwordinputs { font-size: 20px; font-weight: bold; margin: 20px 0; columns: 2; vertical-align: top; }
-.maxiwordinputs input { padding: 5px; width: 160px; }
-.maxiwordinputs p { margin: 0 0 5px; }
-#maxiwordtotal { text-align: center; }
-p { margin: 10px 0 } 
-.green, .orange, .no { display: inline-block; width: 40px; height: 40px; margin: 0 7px 0 0; padding: 5px; line-height: 30px; font-weight: bold; }
-.green { background: #7e7 }
-.orange { background: #fb5 }
-.hidden { display: none }
-#pagemenu a { text-decoration: none; text-align: center; display: block; width: 100%; position: absolute; bottom: 10px; left: 0; font-size: 24px; }
+.x {
+  position: absolute;
+  top: 6px;
+  right: 15px;
+  font-size: 48px;
+  line-height: 48px;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  z-index: 2;
+}
+p { margin: 10px 0; }
+.hidden { display: none; }
+
+#boggletimer { font-size: 34px; font-weight: bold; margin-top: 8px; user-select: none; }
+#bogglecanvas {
+  width: min(88vw, 340px);
+  height: min(88vw, 340px);
+  touch-action: none;
+  user-select: none;
+  display: block;
+  margin: 0 auto;
+}
+#bogglefound { margin-top: 15px; }
+#bogglescore { font-size: 22px; font-weight: bold; color: #037; margin-bottom: 10px; }
+#bogglefoundlist {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 6px;
+  font-size: 22px;
+  line-height: 1.25;
+  text-align: left;
+}
+.found-word {
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  padding: 6px 4px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.found-word .pts { font-size: 16px; color: #444; font-weight: normal; }
+.found-word.crossed { text-decoration: line-through; opacity: 0.45; }
+#boggleboardsolution, #bogglesolution { font-size: 20px; font-weight: bold; margin-top: 15px; line-height: 1.5; }
 #boggleinput { width: 155px; height: 175px; font-size: 50px; line-height: 40px; font-weight: bold; font-family: "Fira Mono", monospace; letter-spacing: 2px; resize: none; border: 2px solid; display: block; margin: 20px auto; }
-#bogglesolution { font-size: 20px; font-weight: bold }
-button { cursor: pointer }
 </style>
