@@ -18,6 +18,7 @@
   <h1>Boggle</h1>
   <center>
     <div id=boggletimer class=mono></div>
+    <div id=bogglegridlabel class=mono></div>
     <br>
     <canvas id=bogglecanvas width=320 height=320 class=hidden></canvas>
     <div id=bogglefound></div>
@@ -35,6 +36,14 @@
     <p><button id=boggleok>OK</button></p>
   </center>
   <div id=bogglesolution></div>
+</div>
+
+<div id=defmodal class=hidden>
+  <div id=defbox>
+    <div id=defclose>×</div>
+    <h2 id=deftitle></h2>
+    <div id=defbody></div>
+  </div>
 </div>
 
 <script>
@@ -106,10 +115,13 @@ getPoints = word => {
 // --- Choix de la langue ---
 words = [];
 wordsSet = new Set();
+currentLang = 1; // 0 = EN, 1 = FR
+
 lang = (dico, langId) => {
   words = dico;
   wordsSet = new Set(dico);
-  const playLabel = langId ? "JOUER" : "BOARD";
+  currentLang = langId;
+  const playLabel = langId ? "JOUER" : "PLAY";
   const solverLabel = langId ? "SOLVEUR" : "SOLVER";
   pagemenu.innerHTML = `<h1>Boggle</h1><div id=menu><p><button id=boardbutton>${playLabel}</button> <button id=solverbutton>${solverLabel}</button>`;
   boardbutton.onclick = () => game(0);
@@ -133,11 +145,12 @@ const CELL = GRID_SIZE / 4;
 
 let boggletodayletters = [];
 let foundWords = []; // { word, pts, crossed }
+let grandTotal = 0;
 let currentPath = [];
 let pointerPos = null;
 let isDrawing = false;
 let timerInterval = null;
-let timeLeft = 120;
+let timeLeft = 0;
 
 // Gestion Retina / HiDPI
 const dpr = window.devicePixelRatio || 1;
@@ -207,7 +220,7 @@ isAdjacent = (a, b) => {
 }
 
 bogglecanvas.onpointerdown = e => {
-  if(!boggletodayletters.length) return;
+  if(!boggletodayletters.length || timeLeft <= 0) return;
   const pos = getCanvasCoords(e);
   const idx = getCellFromCoords(pos.x, pos.y);
   if(idx !== -1){
@@ -220,7 +233,7 @@ bogglecanvas.onpointerdown = e => {
 }
 
 bogglecanvas.onpointermove = e => {
-  if(!isDrawing) return;
+  if(!isDrawing || timeLeft <= 0) return;
   const pos = getCanvasCoords(e);
   pointerPos = pos;
   const idx = getCellFromCoords(pos.x, pos.y);
@@ -243,6 +256,8 @@ finishTrace = () => {
   currentPath = [];
   drawBoard();
 
+  if(timeLeft <= 0) return;
+
   if(word.length >= 3 && wordsSet.has(word) && !foundWords.some(item => item.word === word)){
     foundWords.push({ word, pts: getPoints(word), crossed: false });
     renderFoundWords();
@@ -252,16 +267,16 @@ finishTrace = () => {
 bogglecanvas.onpointerup = finishTrace;
 bogglecanvas.onpointercancel = finishTrace;
 
+getRoundScore = () => foundWords.reduce((sum, item) => sum + (item.crossed ? 0 : item.pts), 0);
+
 renderFoundWords = () => {
-  if(!foundWords.length){
-    bogglefound.innerHTML = "";
-    return;
-  }
-  const totalScore = foundWords.reduce((sum, item) => sum + (item.crossed ? 0 : item.pts), 0);
+  const roundScore = getRoundScore();
   const items = foundWords.map((item, i) =>
     `<div class="found-word${item.crossed ? " crossed" : ""}" data-index="${i}"><b>${item.word}</b> <span class="pts">(${item.pts})</span></div>`
   ).join("");
-  bogglefound.innerHTML = `<div id=bogglescore>Score : ${totalScore} pt${totalScore > 1 ? "s" : ""}</div><div id=bogglefoundlist>${items}</div>`;
+  bogglefound.innerHTML =
+    `<div id=bogglescore>Score : ${roundScore} pt${roundScore > 1 ? "s" : ""} (total: ${grandTotal} pt${grandTotal > 1 ? "s" : ""})</div>` +
+    (items ? `<div id=bogglefoundlist>${items}</div>` : "");
 }
 
 // Toggle barré / débarré sur un mot trouvé
@@ -290,13 +305,28 @@ startTimer = () => {
   timerInterval = setInterval(() => {
     timeLeft--;
     updateTimerDisplay();
-    if(timeLeft <= 0) clearInterval(timerInterval);
+    if(timeLeft <= 0){
+      clearInterval(timerInterval);
+      isDrawing = false;
+      currentPath = [];
+      pointerPos = null;
+      drawBoard();
+      foundWords.sort((a, b) => a.word.localeCompare(b.word));
+      renderFoundWords();
+    }
   }, 1000);
 }
 
 // --- Bouton GO ---
 bogglego.onclick = () => {
+  if(boggletodayletters.length){
+    grandTotal += getRoundScore();
+  }
+
+  // Nouvelle grille toutes les 20 secondes
   const seed = Math.floor(Date.now() / (1000 * 20));
+  const gridNum = seed % 10;
+  bogglegridlabel.textContent = (currentLang ? "Grille n° " : "Grid #") + gridNum;
 
   let boggleletters = "AAEEGNAOOTTWCIMOTUDISTTYEIOSSTDELRVYEHRTVWACHOPSHIMNUQEEINSUAFFKPSHLNNRZEEGHNWDEILRXELRTTYABBJOO";
   boggletodayletters = [];
@@ -305,16 +335,16 @@ bogglego.onclick = () => {
     boggleletters = boggleletters.replace(boggletodayletters[boggletodayletters.length - 1], '');
   }
 
-  // Reset de la partie
+  // Reset de la manche
   foundWords = [];
   currentPath = [];
   pointerPos = null;
   isDrawing = false;
-  bogglefound.innerHTML = "";
   boggleboardsolution.innerHTML = "";
 
   bogglecanvas.classList.remove("hidden");
   bogglesolbtn.classList.remove("hidden");
+  renderFoundWords();
   drawBoard();
   if(document.fonts && !document.fonts.check(FONT_SPEC)){
     document.fonts.load(FONT_SPEC).then(drawBoard);
@@ -322,16 +352,77 @@ bogglego.onclick = () => {
   startTimer();
 }
 
+// --- Solutions cliquables + Popup de définition (Wiktionary API + fallback iframe) ---
+renderSolutions = (container, sols) => {
+  container.innerHTML = sols
+    .map(w => `<span class="sol-word" data-word="${w}">${w}</span>`)
+    .join(" ");
+}
+
+stripHtml = html => {
+  const tmp = document.createElement("div");
+  tmp.innerHTML = html;
+  return tmp.textContent.trim();
+}
+
+openDefinition = async word => {
+  const langCode = currentLang ? "fr" : "en";
+  const lower = word.toLowerCase();
+  deftitle.textContent = word;
+  defbody.innerHTML = currentLang ? "Chargement..." : "Loading...";
+  defmodal.classList.remove("hidden");
+
+  try {
+    const res = await fetch(`https://${langCode}.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(lower)}`);
+    if(!res.ok) throw new Error("not found");
+    const data = await res.json();
+    const entries = data[langCode];
+    if(!entries || !entries.length) throw new Error("no entry");
+
+    let html = "";
+    entries.forEach(entry => {
+      if(entry.partOfSpeech){
+        html += `<div class="def-pos">${entry.partOfSpeech}</div>`;
+      }
+      html += "<ol>";
+      entry.definitions.slice(0, 4).forEach(d => {
+        const txt = stripHtml(d.definition);
+        if(txt) html += `<li>${txt}</li>`;
+      });
+      html += "</ol>";
+    });
+    defbody.innerHTML = html;
+  } catch(err) {
+    const iframeUrl = `https://${langCode}.m.wiktionary.org/wiki/${encodeURIComponent(lower)}`;
+    const linkUrl = `https://${langCode}.wiktionary.org/wiki/${encodeURIComponent(lower)}`;
+    const linkText = currentLang ? "Voir sur le Wiktionnaire" : "View on Wiktionary";
+    defbody.innerHTML = `<iframe id="defiframe" src="${iframeUrl}"></iframe><p><a href="${linkUrl}" target="_blank">${linkText}</a></p>`;
+  }
+}
+
+handleSolutionClick = e => {
+  const el = e.target.closest(".sol-word");
+  if(el) openDefinition(el.dataset.word);
+}
+
+boggleboardsolution.onclick = handleSolutionClick;
+bogglesolution.onclick = handleSolutionClick;
+
+defclose.onclick = () => defmodal.classList.add("hidden");
+defmodal.onclick = e => {
+  if(e.target === defmodal) defmodal.classList.add("hidden");
+}
+
 // --- Bouton SOLUTIONS (mode Board) ---
 bogglesolbtn.onclick = () => {
   const sols = solveGrid(boggletodayletters);
-  boggleboardsolution.innerHTML = sols.join("  ");
+  renderSolutions(boggleboardsolution, sols);
 }
 
 // --- Mode Solver ---
 boggleok.onclick = () => {
   const sols = solveGrid(boggleinput.value.split(""));
-  bogglesolution.innerHTML = sols.join("  ");
+  renderSolutions(bogglesolution, sols);
 }
 
 // Inputs en majuscules
@@ -418,9 +509,10 @@ button {
   z-index: 2;
 }
 p { margin: 10px 0; }
-.hidden { display: none; }
+.hidden { display: none !important; }
 
 #boggletimer { font-size: 34px; font-weight: bold; margin-top: 8px; user-select: none; }
+#bogglegridlabel { font-size: 18px; font-weight: bold; color: #333; margin-top: 4px; user-select: none; }
 #bogglecanvas {
   width: min(88vw, 340px);
   height: min(88vw, 340px);
@@ -435,7 +527,7 @@ p { margin: 10px 0; }
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px 6px;
-  font-size: 22px;
+  font-size: 20px;
   line-height: 1.25;
   text-align: left;
 }
@@ -447,8 +539,56 @@ p { margin: 10px 0; }
   border-radius: 6px;
   overflow-wrap: anywhere;
 }
-.found-word .pts { font-size: 16px; color: #444; font-weight: normal; }
+.found-word .pts { font-size: 15px; color: #444; font-weight: normal; }
 .found-word.crossed { text-decoration: line-through; opacity: 0.45; }
-#boggleboardsolution, #bogglesolution { font-size: 20px; font-weight: bold; margin-top: 15px; line-height: 1.5; }
+
+#boggleboardsolution, #bogglesolution { font-size: 20px; font-weight: bold; margin-top: 15px; line-height: 1.7; }
+.sol-word {
+  display: inline-block;
+  margin-right: 10px;
+  cursor: pointer;
+  text-decoration: underline dotted #666;
+  touch-action: manipulation;
+}
+.sol-word:active { color: #1976d2; }
+
+#defmodal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 100;
+}
+#defbox {
+  background: #fff;
+  width: 100%;
+  max-width: 420px;
+  max-height: 80vh;
+  overflow-y: auto;
+  border-radius: 10px;
+  padding: 20px;
+  position: relative;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  font-size: 17px;
+  line-height: 1.45;
+}
+#defclose {
+  position: absolute;
+  top: 8px;
+  right: 14px;
+  font-size: 32px;
+  line-height: 32px;
+  cursor: pointer;
+  user-select: none;
+}
+#deftitle { color: #037; font-size: 26px; margin-bottom: 10px; padding-right: 30px; }
+.def-pos { font-weight: bold; color: #1976d2; margin-top: 10px; text-transform: capitalize; }
+#defbody ol { margin: 4px 0 8px 22px; }
+#defbody li { margin-bottom: 4px; }
+#defiframe { width: 100%; height: 55vh; border: 1px solid #ccc; border-radius: 6px; margin-bottom: 8px; }
+
 #boggleinput { width: 155px; height: 175px; font-size: 50px; line-height: 40px; font-weight: bold; font-family: "Fira Mono", monospace; letter-spacing: 2px; resize: none; border: 2px solid; display: block; margin: 20px auto; }
 </style>
